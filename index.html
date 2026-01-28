@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Trials Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <script src="csvLoader.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .card { transition: transform 0.2s, box-shadow 0.2s; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(0,0,0,0.1); }
+        .tab-button { transition: all 0.3s ease; }
+        .tab-button.active { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .gradient-text { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .scroll-container { 
+            scrollbar-width: thin; 
+            scrollbar-color: #cbd5e0 #f7fafc; 
+            scroll-behavior: smooth;
+            cursor: grab;
+        }
+        .scroll-container::-webkit-scrollbar { width: 8px; height: 8px; }
+        .scroll-container::-webkit-scrollbar-track { background: #f7fafc; }
+        .scroll-container::-webkit-scrollbar-thumb { background: #cbd5e0; border-radius: 4px; }
+        .scroll-container:active { cursor: grabbing; }
+        .metric-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-slide { animation: slideIn 0.5s ease-out; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-3xl font-bold gradient-text">Clinical Trials Database</h1>
+                    <p class="text-gray-600 mt-1" id="subtitle">Loading clinical trials data...</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm text-gray-500" id="lastUpdated">Last Updated: Loading...</p>
+                    <p class="text-xs text-gray-400">Data Source: AACT Database via Pipeline</p>
+                    <p class="text-xs text-gray-400 mt-1">Dynamic Clinical Trials Analysis</p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div class="bg-white border-b sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex space-x-1 py-2 overflow-x-auto">
+                <button onclick="switchTab('overview')" class="tab-button active px-4 py-2 rounded-lg text-white font-medium whitespace-nowrap">Overview</button>
+                <button onclick="switchTab('phase')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Phase Analysis</button>
+                <button onclick="switchTab('drugs')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Drug Types</button>
+                <button onclick="switchTab('sponsors')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Sponsors</button>
+                <button onclick="switchTab('diseases')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Disease Types</button>
+                <button onclick="switchTab('results')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Results & Outcome</button>
+                <button onclick="switchTab('data')" class="tab-button px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 font-medium whitespace-nowrap">Data Explorer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Overview Tab -->
+        <div id="overview-tab" class="tab-content">
+            <!-- Filter Controls -->
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+                <h2 class="text-lg font-semibold mb-4">Filter Options</h2>
+                <div class="flex flex-wrap gap-4">
+                    <input type="text" id="overview-search-input" placeholder="Search trials, drugs, sponsors..." 
+                           class="px-4 py-2 border rounded-lg flex-1 min-w-[200px]">
+                    <select id="overview-phase-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Phases</option>
+                    </select>
+                    <select id="overview-status-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Statuses</option>
+                    </select>
+                    <select id="overview-drug-type-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Drug Types</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Key Metrics -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div class="card metric-card text-white rounded-xl p-6 animate-slide">
+                    <h3 class="text-sm font-medium opacity-90">Total Trials</h3>
+                    <p class="text-3xl font-bold mt-2" id="totalTrials">-</p>
+                    <p class="text-xs mt-2 opacity-75">From Pipeline Query</p>
+                </div>
+                <div class="card metric-card text-white rounded-xl p-6 animate-slide" style="animation-delay: 0.1s">
+                    <h3 class="text-sm font-medium opacity-90">Recruiting Trials</h3>
+                    <p class="text-3xl font-bold mt-2" id="activeTrials">-</p>
+                    <p class="text-xs mt-2 opacity-75">Active Recruitment</p>
+                </div>
+                <div class="card metric-card text-white rounded-xl p-6 animate-slide" style="animation-delay: 0.2s">
+                    <h3 class="text-sm font-medium opacity-90">Average Enrollment</h3>
+                    <p class="text-3xl font-bold mt-2" id="averageEnrollment">-</p>
+                    <p class="text-xs mt-2 opacity-75">Average Planned Patients</p>
+                </div>
+                <div class="card metric-card text-white rounded-xl p-6 animate-slide" style="animation-delay: 0.3s">
+                    <h3 class="text-sm font-medium opacity-90">Unique Sponsors</h3>
+                    <p class="text-3xl font-bold mt-2" id="uniqueCompanies">-</p>
+                    <p class="text-xs mt-2 opacity-75">Global Innovation</p>
+                </div>
+            </div>
+
+            <!-- Charts Overview -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h2 class="text-xl font-bold mb-4">Trials by Phase</h2>
+                    <div id="phase-pie-chart"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h2 class="text-xl font-bold mb-4">Trial Status Distribution</h2>
+                    <div id="status-distribution-chart"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h2 class="text-xl font-bold mb-4">Drug Type Distribution</h2>
+                    <div id="drug-type-chart"></div>
+                </div>
+            </div>
+
+            <!-- Top Performers -->
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                <h2 class="text-xl font-bold mb-4">Top 10 Sponsors by Trial Count</h2>
+                <div id="top-sponsors-chart"></div>
+            </div>
+        </div>
+
+        <!-- Phase Analysis Tab -->
+        <div id="phase-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                <h2 class="text-xl font-bold mb-4">Clinical Development Pipeline</h2>
+                <div id="phase-funnel-chart"></div>
+            </div>
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-bold mb-4">Phase Distribution by Region</h2>
+                <div id="phase-region-chart"></div>
+            </div>
+        </div>
+
+        <!-- Drug Types Tab -->
+        <div id="drugs-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                <h2 class="text-xl font-bold mb-4">Drug Type Performance Comparison</h2>
+                <div id="drug-type-performance-chart"></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h2 class="text-xl font-bold mb-4">Enrollment by Drug Type</h2>
+                    <div id="drug-type-enrollment-chart"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h2 class="text-xl font-bold mb-4">Phase Distribution by Drug Type</h2>
+                    <div id="drug-type-phase-chart"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sponsors Tab -->
+        <div id="sponsors-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                <h2 class="text-xl font-bold mb-4">Top Sponsors by Program Count</h2>
+                <div id="sponsors-chart"></div>
+            </div>
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-bold mb-4">Enrollment by Sponsor</h2>
+                <div id="enrollment-chart"></div>
+            </div>
+        </div>
+
+        <!-- Diseases Tab -->
+        <div id="diseases-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                <h2 class="text-xl font-bold mb-4">Disease Distribution</h2>
+                <div id="disease-distribution-chart"></div>
+            </div>
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-bold mb-4">Trials by Indication</h2>
+                <div id="indication-chart"></div>
+            </div>
+        </div>
+
+        <!-- Results & Outcome Tab -->
+        <div id="results-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-bold mb-4">Clinical Trials with Results Data</h2>
+                <p class="text-gray-600 mb-6">Only trials with detailed outcomes, treatment arms, milestones, patient characteristics, or statistical analyses data are shown below.</p>
+                
+                <!-- Search and Controls -->
+                <div class="mb-6 flex flex-wrap gap-4 items-center">
+                    <input type="text" id="results-search-input" placeholder="Search by NCT ID, title, or sponsor..." 
+                           class="px-4 py-2 border rounded-lg flex-1 min-w-[300px]">
+                    <button onclick="searchResultsTrials()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        Search
+                    </button>
+                    <button onclick="resetResultsSearch()" class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
+                        Show All
+                    </button>
+                    <div class="text-sm text-gray-600">
+                        <span id="results-showing-count">Showing first 100 of</span> <span id="results-total-count">-</span> trials with results
+                    </div>
+                </div>
+                
+                <!-- Results Data Table -->
+                <div class="overflow-x-auto scroll-container">
+                    <table id="results-table" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">NCT ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phase</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Available Data</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-table-body" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Explorer Tab -->
+        <div id="data-tab" class="tab-content hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-bold mb-4">Interactive Data Explorer</h2>
+                <div class="mb-4 flex flex-wrap gap-4">
+                    <input type="text" id="search-input" placeholder="Search trials, drugs, sponsors..." 
+                           class="px-4 py-2 border rounded-lg flex-1 min-w-[200px]">
+                    <select id="phase-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Phases</option>
+                    </select>
+                    <select id="status-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Statuses</option>
+                    </select>
+                    <select id="drug-type-filter" class="px-4 py-2 border rounded-lg">
+                        <option value="">All Drug Types</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto scroll-container">
+                    <table id="data-table" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">NCT ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phase</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Interventions</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Study Type</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sponsor</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Conditions</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Enrollment</th>
+                            </tr>
+                        </thead>
+                        <tbody id="data-table-body" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Global variables
+        let trialsData = [];
+        let filteredData = [];
+        let csvLoader = window.csvLoader;
+
+        // Initialize the application
+        async function initializeApp() {
+            try {
+                // Load CSV data
+                const data = await csvLoader.loadCSV('samples_retrieved_new.csv');
+                if (data && data.length > 0) {
+                    trialsData = csvLoader.mapToChartFormat();
+                    filteredData = trialsData;
+                    
+                    // Update page content
+                    updatePageTitle();
+                    updateMetrics();
+                    populateFilterOptions();
+                    initializeCharts();
+                    populateDataTable();
+                } else {
+                    console.error('No data loaded from CSV');
+                    showErrorMessage('Failed to load clinical trials data');
+                }
+            } catch (error) {
+                console.error('Error initializing app:', error);
+                showErrorMessage('Error loading data: ' + error.message);
+            }
+        }
+
+        function updatePageTitle() {
+            const stats = csvLoader.calculateStats();
+            document.getElementById('subtitle').textContent = `Comprehensive Analysis of ${stats.totalTrials} Clinical Trials`;
+            document.getElementById('lastUpdated').textContent = `Last Updated: ${new Date().toLocaleDateString()}`;
+        }
+
+        function showErrorMessage(message) {
+            document.getElementById('subtitle').textContent = message;
+            document.getElementById('subtitle').className += ' text-red-600';
+        }
+
+        // The old trialsData array will be replaced by dynamic loading
+        const oldTrialsData = [
+            {id: "NCT03504397", title: "Zolbetuximab SPOTLIGHT Phase III Study", phase: "Phase III", status: "完成招募", drug: "佐妥昔单抗", sponsor: "Astellas Pharma", disease: "胃癌；胃食管交界处癌", targetEnrollment: 566, currentEnrollment: 565, drugType: "单克隆抗体"},
+            {id: "NCT03653507", title: "Zolbetuximab GLOW Phase III Study", phase: "Phase III", status: "完成招募", drug: "佐妥昔单抗", sponsor: "Astellas Pharma", disease: "胃癌；胃食管交界处癌", targetEnrollment: 507, currentEnrollment: 507, drugType: "单克隆抗体"},
+            {id: "NCT05458219", title: "IBI343 Phase I Study", phase: "Phase I", status: "招募中", drug: "IBI343", sponsor: "信达生物", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 470, currentEnrollment: 257, drugType: "ADC"},
+            {id: "NCT06238843", title: "IBI343 G-HOPE-001 Phase III Study", phase: "Phase III", status: "招募中", drug: "IBI343", sponsor: "信达生物", disease: "胃癌；胃食管交界处癌", targetEnrollment: 450, currentEnrollment: 35, drugType: "ADC"},
+            {id: "NCT04495296", title: "TST001 Phase I/II Study", phase: "Phase I/II", status: "招募中", drug: "osemitamab", sponsor: "亚虹医药集团", disease: "实体瘤；胃癌；胃食管交界处癌", targetEnrollment: 320, currentEnrollment: 282, drugType: "单克隆抗体"},
+            {id: "NCT04396821", title: "TST001 Phase I/II Monotherapy", phase: "Phase I/II", status: "招募中", drug: "osemitamab", sponsor: "亚虹医药集团", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 150, currentEnrollment: 89, drugType: "单克隆抗体"},
+            {id: "NCT06346392", title: "AZD0901 CLARITY-Gastric 01", phase: "Phase III", status: "招募中", drug: "AZD0901", sponsor: "AstraZeneca", disease: "胃癌；胃食管交界处癌", targetEnrollment: 825, currentEnrollment: 45, drugType: "ADC"},
+            {id: "NCT06219941", title: "AZD0901 CLARITY-PanTumor01", phase: "Phase II", status: "招募中", drug: "AZD0901", sponsor: "AstraZeneca", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺导管癌", targetEnrollment: 190, currentEnrollment: 67, drugType: "ADC"},
+            {id: "NCT04877717", title: "SHR-A1904 Phase I Study", phase: "Phase I", status: "完成招募", drug: "SHR-A1904", sponsor: "恒瑞医药", disease: "实体瘤；胃癌；胃食管交界处癌", targetEnrollment: 146, currentEnrollment: 107, drugType: "ADC"},
+            {id: "NCT06350006", title: "SHR-A1904 Combination Study", phase: "Phase I/III", status: "招募中", drug: "SHR-A1904", sponsor: "恒瑞医药", disease: "实体瘤；胃癌；胃食管交界处癌", targetEnrollment: 200, currentEnrollment: 23, drugType: "ADC"},
+            {id: "NCT05001516", title: "LM-302 First-in-Human", phase: "Phase I", status: "完成", drug: "LM-302", sponsor: "礼新医药", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 42, currentEnrollment: 17, drugType: "ADC"},
+            {id: "NCT05188664", title: "LM-302 Plus Toripalimab", phase: "Phase I/II", status: "完成", drug: "LM-302", sponsor: "礼新医药", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 276, currentEnrollment: 20, drugType: "ADC"},
+            {id: "NCT05205850", title: "RC118 Phase I/II Study", phase: "Phase I/II", status: "招募中", drug: "RC118", sponsor: "荣昌生物", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 150, currentEnrollment: 68, drugType: "ADC"},
+            {id: "NCT04914117", title: "RC118 First-in-Human", phase: "Phase I", status: "完成", drug: "RC118", sponsor: "荣昌生物", disease: "实体瘤", targetEnrollment: 33, currentEnrollment: 7, drugType: "ADC"},
+            {id: "NCT05867563", title: "TQB2103 Phase I Study", phase: "Phase I", status: "招募中", drug: "TQB2103", sponsor: "正大天晴", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 120, currentEnrollment: 59, drugType: "ADC"},
+            {id: "NCT04581473", title: "CT041 CAR-T Phase I/II", phase: "Phase I/II", status: "完成招募", drug: "舒瑞替尼", sponsor: "科济药业", disease: "胰腺癌；胃癌；胃食管交界处癌", targetEnrollment: 192, currentEnrollment: 184, drugType: "CAR-T"},
+            {id: "NCT06857786", title: "CT041 Consolidation Therapy", phase: "Phase Ib", status: "招募中", drug: "舒瑞替尼", sponsor: "科济药业", disease: "胃癌；胃食管交界处癌", targetEnrollment: 20, currentEnrollment: 1, drugType: "CAR-T"},
+            {id: "NCT04404595", title: "CT041 CAR-T Phase 1b/2", phase: "Phase I/II", status: "招募中", drug: "舒瑞替尼", sponsor: "科济药业", disease: "胃癌；胰腺癌", targetEnrollment: 100, currentEnrollment: 34, drugType: "CAR-T"},
+            {id: "NCT04260191", title: "AMG 910 Phase I Study", phase: "Phase I", status: "招募中", drug: "AMG 910", sponsor: "Amgen", disease: "胃癌；胃食管交界处癌", targetEnrollment: 70, currentEnrollment: 35, drugType: "双特异性抗体"},
+            {id: "NCT05278832", title: "QLS31905 Phase I Study", phase: "Phase I", status: "招募中", drug: "QLS31905", sponsor: "齐鲁制药", disease: "实体瘤", targetEnrollment: 104, currentEnrollment: 45, drugType: "双特异性抗体"},
+            {id: "NCT06041035", title: "QLS31905 Combination Study", phase: "Phase I/II", status: "招募中", drug: "QLS31905", sponsor: "齐鲁制药", disease: "实体瘤", targetEnrollment: 72, currentEnrollment: 18, drugType: "双特异性抗体"},
+            {id: "NCT06005493", title: "AZD5863 Bispecific Study", phase: "Phase I/II", status: "招募中", drug: "AZD5863", sponsor: "AstraZeneca", disease: "实体瘤；胃癌；食管腺癌；胃食管交界处癌；胰腺导管癌", targetEnrollment: 480, currentEnrollment: 56, drugType: "双特异性抗体"},
+            {id: "NCT06921928", title: "AZD4360 Phase I/II Study", phase: "Phase I/II", status: "招募中", drug: "AZD4360", sponsor: "AstraZeneca", disease: "实体瘤；胆管癌；胃癌；胃食管交界处癌；胰腺导管癌", targetEnrollment: 150, currentEnrollment: 12, drugType: "ADC"},
+            {id: "NCT05482893", title: "PT886 Phase I/II Study", phase: "Phase I/II", status: "招募中", drug: "PT886", sponsor: "PT Therapeutics", disease: "胆管癌；胃癌；胃食管交界处癌；胰腺导管癌", targetEnrollment: 250, currentEnrollment: 78, drugType: "ADC"},
+            {id: "NCT05980416", title: "EO-3021 Phase I Study", phase: "Phase I", status: "招募中", drug: "EO-3021", sponsor: "Elevation Oncology", disease: "实体瘤；消化道肿瘤", targetEnrollment: 120, currentEnrollment: 47, drugType: "ADC"},
+            {id: "NCT05009966", title: "SYSA1801 Phase I Study", phase: "Phase I", status: "招募中", drug: "SYSA1801", sponsor: "石药集团", disease: "实体瘤；胃癌；胃食管交界处癌；胰腺癌；肺癌", targetEnrollment: 272, currentEnrollment: 156, drugType: "ADC"},
+            {id: "NCT05231733", title: "SPX-101 Phase I Study", phase: "Phase I", status: "终止", drug: "SPX-101", sponsor: "Sorrento Therapeutics", disease: "实体瘤", targetEnrollment: 27, currentEnrollment: 0, drugType: "ADC"},
+            {id: "NCT05043987", title: "CPO102 Phase I Study", phase: "Phase I", status: "终止", drug: "CPO102", sponsor: "石药集团", disease: "胰腺癌；胃癌", targetEnrollment: 72, currentEnrollment: 0, drugType: "ADC"},
+            {id: "NCT04977193", title: "LY011 CAR-T Gastric Study", phase: "Phase I", status: "招募中", drug: "LY011", sponsor: "隆耀生物", disease: "胃癌；胃食管交界处癌", targetEnrollment: 18, currentEnrollment: 6, drugType: "CAR-T"},
+            {id: "NCT04966143", title: "LY011 CAR-T Pancreatic Study", phase: "Phase I", status: "招募中", drug: "LY011", sponsor: "隆耀生物", disease: "胰腺癌", targetEnrollment: 30, currentEnrollment: 8, drugType: "CAR-T"},
+            {id: "NCT05539430", title: "Claudin 18.2 CAR-T Phase I", phase: "Phase I", status: "招募中", drug: "Claudin 18.2 CAR-T细胞", sponsor: "Precision BioSciences", disease: "实体瘤；胃癌；胃食管交界处癌；食管癌；胰腺癌", targetEnrollment: 72, currentEnrollment: 23, drugType: "CAR-T"},
+            {id: "NCT05862324", title: "TAC01-CLDN18.2 Study", phase: "Phase I/II", status: "招募中", drug: "TAC01-CLDN18.2", sponsor: "Triumvira Immunologics", disease: "实体瘤；胰腺癌；胃癌", targetEnrollment: 60, currentEnrollment: 15, drugType: "CAR-T"},
+            {id: "NCT05952375", title: "iPD-1-Claudin18.2-CAR-T", phase: "Not Applicable", status: "招募中", drug: "iPD-1-Claudin18.2-CAR-T", sponsor: "青岛大学附属医院", disease: "实体瘤；胃癌；胃食管交界处癌", targetEnrollment: 9, currentEnrollment: 3, drugType: "CAR-T"},
+            {id: "NCT06353152", title: "Claudin18.2 CAR-T Gastric Study", phase: "Not Applicable", status: "招募中", drug: "Claudin18.2 CAR-T细胞", sponsor: "中南大学湘雅二医院", disease: "胃癌；胃食管交界处癌", targetEnrollment: 12, currentEnrollment: 2, drugType: "CAR-T"},
+            {id: "NCT06921837", title: "BDC-4182 Phase I/II Study", phase: "Phase I/II", status: "招募中", drug: "BDC-4182", sponsor: "BioAtla", disease: "胃癌；胃食管交界处癌", targetEnrollment: 90, currentEnrollment: 8, drugType: "ADC"},
+            {id: "NCT05994001", title: "LM-302 + Cadonilimab BTC", phase: "Phase II", status: "招募中", drug: "LM-302", sponsor: "礼新医药", disease: "胆管癌", targetEnrollment: 60, currentEnrollment: 15, drugType: "ADC"},
+            {id: "NCT06519591", title: "LM-302 Gastric Peritoneal Met", phase: "Phase II", status: "招募中", drug: "LM-302", sponsor: "礼新医药", disease: "胃癌", targetEnrollment: 36, currentEnrollment: 8, drugType: "ADC"},
+            {id: "NCT07108504", title: "LM-302 Pancreatic 2L", phase: "Phase II", status: "招募中", drug: "LM-302", sponsor: "礼新医药", disease: "胰腺癌", targetEnrollment: 84, currentEnrollment: 3, drugType: "ADC"},
+            {id: "NCT06038396", title: "RC118 Combination Study", phase: "Phase I/II", status: "招募中", drug: "RC118", sponsor: "荣昌生物", disease: "实体瘤", targetEnrollment: 120, currentEnrollment: 34, drugType: "ADC"},
+            {id: "NCT05608785", title: "GC-MATCH Multi-cohort Study", phase: "Phase I/II", status: "尚未招募", drug: "osemitamab", sponsor: "河南省肿瘤医院", disease: "胃癌；胃食管交界处癌", targetEnrollment: 45, currentEnrollment: 0, drugType: "单克隆抗体"},
+            {id: "NCT04900818", title: "TJ033721 Phase I Study", phase: "Phase I", status: "完成招募", drug: "givastomig", sponsor: "I-Mab", disease: "实体瘤；胃癌；食管腺癌；胃食管交界处癌；胰腺导管癌", targetEnrollment: 168, currentEnrollment: 64, drugType: "双特异性抗体"},
+            {id: "NCT07066995", title: "Dual-CAR-T MSLN+CLDN18.2", phase: "Phase I", status: "招募中", drug: "Mesothelin+Claudin 18.2 CAR-T细胞", sponsor: "北京大学肿瘤医院", disease: "胰腺癌", targetEnrollment: 24, currentEnrollment: 2, drugType: "CAR-T"},
+            {id: "NCT06646783", title: "68GA-CLDN18.2 PET Imaging", phase: "Not Applicable", status: "招募中", drug: "68GA-Claudin 18.2显像剂", sponsor: "北京大学肿瘤医院", disease: "胃癌；胃食管交界处癌；胰腺癌", targetEnrollment: 30, currentEnrollment: 5, drugType: "诊断试剂"},
+            {id: "CTR20230901", title: "ATG-022 Phase I Study", phase: "Phase I", status: "招募中", drug: "ATG-022", sponsor: "德琪医药", disease: "实体瘤", targetEnrollment: 156, currentEnrollment: 93, drugType: "ADC"},
+            {id: "CTR20231760", title: "BA1105 Phase I Study", phase: "Phase I", status: "完成", drug: "BA1105", sponsor: "博安生物", disease: "实体瘤", targetEnrollment: 42, currentEnrollment: 18, drugType: "ADC"},
+            {id: "CTR20222836", title: "BC007 Phase I Study", phase: "Phase I", status: "招募中", drug: "BC007", sponsor: "宝船生物", disease: "实体瘤", targetEnrollment: 52, currentEnrollment: 2, drugType: "单克隆抗体"},
+            {id: "CTR20221587", title: "BC008 Phase I Study", phase: "Phase I", status: "招募中", drug: "BC008", sponsor: "宝船生物", disease: "实体瘤", targetEnrollment: 70, currentEnrollment: 6, drugType: "单克隆抗体"},
+            {id: "ChiCTR2200060628", title: "PM1032 Phase I/II Study", phase: "Phase I/II", status: "尚未招募", drug: "PM1032", sponsor: "上海市东方医院", disease: "实体瘤", targetEnrollment: 200, currentEnrollment: 0, drugType: "双特异性抗体"},
+            {id: "ChiCTR2100054990", title: "TST001 BTC Phase II", phase: "Phase II", status: "完成", drug: "osemitamab", sponsor: "复旦大学附属中山医院", disease: "胆管癌", targetEnrollment: 40, currentEnrollment: 8, drugType: "单克隆抗体"},
+            {id: "ChiCTR2100054563", title: "PM3023 CAR-T Study", phase: "Phase I", status: "招募中", drug: "PM3023", sponsor: "郑州大学第一附属医院", disease: "实体瘤", targetEnrollment: 70, currentEnrollment: 12, drugType: "CAR-T"},
+            {id: "ChiCTR2100052903", title: "RD07 CAR-T Study", phase: "Phase I", status: "尚未招募", drug: "CTB001", sponsor: "复旦大学附属中山医院", disease: "实体瘤", targetEnrollment: 18, currentEnrollment: 0, drugType: "CAR-T"},
+            {id: "ChiCTR2000040791", title: "Multi-target CAR-T Study", phase: "Other", status: "招募中", drug: "anti-CLDN18.2 CAR T细胞", sponsor: "卡提医学", disease: "实体瘤", targetEnrollment: 80, currentEnrollment: 25, drugType: "CAR-T"}
+        ]; // End of old data placeholder
+
+        // Initialize charts and data
+        function initializeCharts() {
+            // Overview charts
+            createPhasePieChart();
+            createStatusDistributionChart();
+            createDrugTypeChart();
+            createTopSponsorsChart();
+            
+            // Phase analysis charts
+            createPhaseFunnelChart();
+            createPhaseRegionChart();
+            
+            // Drug type charts
+            createDrugTypePerformanceChart();
+            createDrugTypeEnrollmentChart();
+            createDrugTypePhaseChart();
+            
+            // Sponsor charts
+            createSponsorsChart();
+            createEnrollmentChart();
+            
+            // Disease charts
+            createDiseaseDistributionChart();
+            createIndicationChart();
+            
+            // Data table and metrics
+            populateDataTable();
+            populateResultsTable();
+            updateMetrics();
+        }
+
+        function updateMetrics() {
+            // Use embedded data if available, otherwise use csvLoader
+            const dataToUse = window.embeddedCSVData || csvLoader.data || [];
+            
+            // Apply current filters to get filtered data
+            const filteredData = getFilteredData(dataToUse);
+            
+            // Calculate stats directly from the filtered data
+            let totalTrials = filteredData.length;
+            let activeTrials = 0;
+            let totalEnrollment = 0;
+            let trialsWithEnrollment = 0;
+            let uniqueSponsors = new Set();
+            
+            const activeStatuses = ['RECRUITING', 'NOT_YET_RECRUITING', 'ACTIVE_NOT_RECRUITING', 'ENROLLING_BY_INVITATION'];
+            
+            filteredData.forEach(trial => {
+                // Count active trials
+                if (activeStatuses.includes(trial.overall_status)) {
+                    activeTrials++;
+                }
+                
+                // Count enrollment
+                const enrollment = trial.enrollment;
+                if (enrollment && !isNaN(enrollment) && enrollment > 0) {
+                    totalEnrollment += parseFloat(enrollment);
+                    trialsWithEnrollment++;
+                }
+                
+                // Count unique sponsors
+                if (trial.lead_sponsor && trial.lead_sponsor.trim()) {
+                    uniqueSponsors.add(trial.lead_sponsor.trim());
+                }
+            });
+            
+            const averageEnrollment = trialsWithEnrollment > 0 ? Math.round(totalEnrollment / trialsWithEnrollment) : 0;
+            
+            // Debug logging
+            console.log('Data length:', totalTrials);
+            console.log('Total enrollment:', totalEnrollment, 'from', trialsWithEnrollment, 'trials');
+            console.log('Average enrollment:', averageEnrollment);
+            
+            document.getElementById('totalTrials').textContent = totalTrials;
+            document.getElementById('activeTrials').textContent = activeTrials;
+            document.getElementById('averageEnrollment').textContent = averageEnrollment > 0 ? averageEnrollment.toLocaleString() : 'N/A';
+            document.getElementById('uniqueCompanies').textContent = uniqueSponsors.size;
+        }
+
+        function createPhasePieChart() {
+            const dataToUse = window.embeddedCSVData || csvLoader.data || [];
+            if (!dataToUse.length) return;
+            
+            // Use FULL dataset for plots - no filtering
+            const normalizedPhaseCounts = {};
+            dataToUse.forEach(trial => {
+                const normalized = csvLoader && csvLoader.normalizePhase ? 
+                    csvLoader.normalizePhase(trial.phase) : (trial.phase || 'Not Applicable');
+                normalizedPhaseCounts[normalized] = (normalizedPhaseCounts[normalized] || 0) + 1;
+            });
+
+            const trace = {
+                labels: Object.keys(normalizedPhaseCounts),
+                values: Object.values(normalizedPhaseCounts),
+                type: 'pie',
+                hole: 0.4,
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef']
+                },
+                textinfo: 'label+percent'
+            };
+
+            const layout = {
+                height: 400,
+                showlegend: true,
+                legend: {orientation: 'v', x: 1, y: 0.5}
+            };
+
+            Plotly.newPlot('phase-pie-chart', [trace], layout, {responsive: true});
+        }
+
+        function createStatusDistributionChart() {
+            const dataToUse = window.embeddedCSVData || csvLoader.data || [];
+            if (!dataToUse.length) return;
+            
+            // Use FULL dataset for plots - no filtering
+            const normalizedStatusCounts = {};
+            dataToUse.forEach(trial => {
+                const normalized = csvLoader && csvLoader.normalizeStatus ? 
+                    csvLoader.normalizeStatus(trial.overall_status) : (trial.overall_status || 'Unknown');
+                normalizedStatusCounts[normalized] = (normalizedStatusCounts[normalized] || 0) + 1;
+            });
+
+            const trace = {
+                x: Object.keys(normalizedStatusCounts),
+                y: Object.values(normalizedStatusCounts),
+                type: 'bar',
+                marker: {
+                    color: ['#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6', '#f97316']
+                },
+                text: Object.values(normalizedStatusCounts),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                xaxis: { title: 'Trial Status', tickangle: -45 },
+                yaxis: { title: 'Number of Trials' },
+                height: 400,
+                margin: { b: 120 }
+            };
+
+            Plotly.newPlot('status-distribution-chart', [trace], layout, {responsive: true});
+        }
+
+        function createDrugTypeChart() {
+            if (!csvLoader.data) return;
+            
+            const drugTypeCounts = {};
+            csvLoader.data.forEach(trial => {
+                const drugType = csvLoader.categorizeDrugType(trial.interventions);
+                drugTypeCounts[drugType] = (drugTypeCounts[drugType] || 0) + 1;
+            });
+
+            const trace = {
+                labels: Object.keys(drugTypeCounts),
+                values: Object.values(drugTypeCounts),
+                type: 'pie',
+                hole: 0.4,
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef', '#6f86d6']
+                },
+                textinfo: 'label+percent+value',
+                textposition: 'outside'
+            };
+
+            const layout = {
+                height: 350,
+                showlegend: false,
+                margin: { t: 20, b: 20, l: 20, r: 20 }
+            };
+
+            Plotly.newPlot('drug-type-chart', [trace], layout, {responsive: true});
+        }
+
+        function createTopSponsorsChart() {
+            if (!csvLoader.data) return;
+            
+            const sponsorCounts = csvLoader.getTopN('lead_sponsor', 10);
+            const sortedSponsors = Object.entries(sponsorCounts);
+
+            const trace = {
+                x: sortedSponsors.map(s => s[1]),
+                y: sortedSponsors.map(s => s[0] && s[0].length > 20 ? s[0].substring(0, 17) + '...' : s[0]),
+                type: 'bar',
+                orientation: 'h',
+                marker: {
+                    color: sortedSponsors.map(s => s[1]),
+                    colorscale: 'Viridis',
+                    showscale: false
+                },
+                text: sortedSponsors.map(s => s[1]),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                margin: { l: 150, r: 50, t: 20, b: 50 },
+                xaxis: { title: 'Number of Trials' },
+                height: 400
+            };
+
+            Plotly.newPlot('top-sponsors-chart', [trace], layout, {responsive: true});
+        }
+
+        function createDrugTypePerformanceChart() {
+            if (!csvLoader.data) return;
+            
+            const drugTypeStats = {};
+            const activeStatuses = ['RECRUITING', 'NOT_YET_RECRUITING', 'ACTIVE_NOT_RECRUITING'];
+            
+            csvLoader.data.forEach(trial => {
+                const drugType = csvLoader.categorizeDrugType(trial.interventions);
+                if (!drugTypeStats[drugType]) {
+                    drugTypeStats[drugType] = {
+                        count: 0,
+                        totalEnrollment: 0,
+                        activeTrials: 0
+                    };
+                }
+                drugTypeStats[drugType].count++;
+                drugTypeStats[drugType].totalEnrollment += (trial.enrollment || 0);
+                if (activeStatuses.includes(trial.overall_status)) {
+                    drugTypeStats[drugType].activeTrials++;
+                }
+            });
+
+            const drugTypes = Object.keys(drugTypeStats);
+            const counts = drugTypes.map(dt => drugTypeStats[dt].count);
+            const enrollments = drugTypes.map(dt => 
+                drugTypeStats[dt].count > 0 ? Math.round(drugTypeStats[dt].totalEnrollment / drugTypeStats[dt].count) : 0
+            );
+
+            const trace1 = {
+                x: drugTypes,
+                y: counts,
+                name: 'Total Trials',
+                type: 'bar',
+                marker: { color: '#667eea' }
+            };
+
+            const trace2 = {
+                x: drugTypes,
+                y: enrollments,
+                name: 'Avg Enrollment',
+                type: 'bar',
+                marker: { color: '#764ba2' },
+                yaxis: 'y2'
+            };
+
+            const layout = {
+                barmode: 'group',
+                xaxis: { title: 'Drug Type', tickangle: -45 },
+                yaxis: { title: 'Number of Trials', side: 'left' },
+                yaxis2: { title: 'Average Enrollment', side: 'right', overlaying: 'y' },
+                height: 400,
+                margin: { b: 120 },
+                legend: { x: 0.7, y: 1 }
+            };
+
+            Plotly.newPlot('drug-type-performance-chart', [trace1, trace2], layout, {responsive: true});
+        }
+
+        function createDrugTypeEnrollmentChart() {
+            if (!csvLoader.data) return;
+            
+            const drugTypeEnrollment = {};
+            
+            csvLoader.data.forEach(trial => {
+                const drugType = csvLoader.categorizeDrugType(trial.interventions);
+                const enrollment = trial.enrollment || 0;
+                drugTypeEnrollment[drugType] = (drugTypeEnrollment[drugType] || 0) + enrollment;
+            });
+
+            const trace = {
+                labels: Object.keys(drugTypeEnrollment),
+                values: Object.values(drugTypeEnrollment),
+                type: 'pie',
+                hole: 0.3,
+                textinfo: 'label+percent',
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef', '#6f86d6']
+                }
+            };
+
+            const layout = {
+                height: 400,
+                showlegend: true,
+                legend: { orientation: 'v', x: 1, y: 0.5 }
+            };
+
+            Plotly.newPlot('drug-type-enrollment-chart', [trace], layout, {responsive: true});
+        }
+
+        function createDrugTypePhaseChart() {
+            if (!csvLoader.data) return;
+            
+            const drugTypes = [...new Set(csvLoader.data.map(trial => csvLoader.categorizeDrugType(trial.interventions)))];
+            const phases = [...new Set(csvLoader.data.map(trial => csvLoader.normalizePhase(trial.phase)))];
+            
+            const traces = phases.map((phase, index) => {
+                const data = drugTypes.map(drugType => {
+                    return csvLoader.data.filter(trial => 
+                        csvLoader.categorizeDrugType(trial.interventions) === drugType && 
+                        csvLoader.normalizePhase(trial.phase) === phase
+                    ).length;
+                });
+                
+                return {
+                    x: drugTypes,
+                    y: data,
+                    name: phase,
+                    type: 'bar',
+                    marker: { color: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef'][index] }
+                };
+            });
+
+            const layout = {
+                barmode: 'stack',
+                xaxis: { title: 'Drug Type', tickangle: -45 },
+                yaxis: { title: 'Number of Trials' },
+                height: 400,
+                margin: { b: 120 }
+            };
+
+            Plotly.newPlot('drug-type-phase-chart', traces, layout, {responsive: true});
+        }
+
+        function createPhaseFunnelChart() {
+            if (!csvLoader.data) return;
+            
+            const phaseCounts = csvLoader.groupBy('phase');
+            const normalizedPhaseCounts = {};
+            
+            Object.keys(phaseCounts).forEach(phase => {
+                const normalized = csvLoader.normalizePhase(phase);
+                normalizedPhaseCounts[normalized] = (normalizedPhaseCounts[normalized] || 0) + phaseCounts[phase];
+            });
+            
+            // Sort phases in logical order
+            const phaseOrder = ['Phase I', 'Phase I/II', 'Phase II', 'Phase III', 'Phase IV', 'Not Applicable'];
+            const orderedPhases = phaseOrder.filter(phase => normalizedPhaseCounts[phase] > 0);
+
+            const trace = {
+                type: 'funnel',
+                y: orderedPhases,
+                x: orderedPhases.map(p => normalizedPhaseCounts[p] || 0),
+                textposition: 'inside',
+                textinfo: 'value+percent initial',
+                marker: {
+                    color: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef']
+                }
+            };
+
+            const layout = {
+                height: 400,
+                margin: {l: 120, r: 50}
+            };
+
+            Plotly.newPlot('phase-funnel-chart', [trace], layout, {responsive: true});
+        }
+
+        function createPhaseRegionChart() {
+            if (!csvLoader.data) return;
+            
+            // Group by countries - using a simple heuristic based on common patterns
+            const usPhases = {};
+            const internationalPhases = {};
+            
+            csvLoader.data.forEach(trial => {
+                const normalizedPhase = csvLoader.normalizePhase(trial.phase);
+                const countries = trial.countries || '';
+                const sponsor = trial.lead_sponsor || '';
+                
+                // Simple heuristic: if countries contains "United States" or sponsor contains common US institutions
+                const isUS = countries.toLowerCase().includes('united states') || 
+                           sponsor.toLowerCase().includes('university') ||
+                           sponsor.toLowerCase().includes('hospital') ||
+                           sponsor.toLowerCase().includes('cancer center');
+                
+                if (isUS) {
+                    usPhases[normalizedPhase] = (usPhases[normalizedPhase] || 0) + 1;
+                } else {
+                    internationalPhases[normalizedPhase] = (internationalPhases[normalizedPhase] || 0) + 1;
+                }
+            });
+
+            const phases = [...new Set(Object.keys(usPhases).concat(Object.keys(internationalPhases)))];
+            
+            const trace1 = {
+                x: phases,
+                y: phases.map(p => usPhases[p] || 0),
+                name: 'US-Based',
+                type: 'bar',
+                marker: {color: '#3b82f6'}
+            };
+
+            const trace2 = {
+                x: phases,
+                y: phases.map(p => internationalPhases[p] || 0),
+                name: 'International',
+                type: 'bar',
+                marker: {color: '#ef4444'}
+            };
+
+            const layout = {
+                barmode: 'stack',
+                xaxis: { title: 'Clinical Phase', tickangle: -45 },
+                yaxis: { title: 'Number of Studies' },
+                height: 400,
+                margin: { b: 120 }
+            };
+
+            Plotly.newPlot('phase-region-chart', [trace1, trace2], layout, {responsive: true});
+        }
+
+        function createSponsorsChart() {
+            if (!csvLoader.data) return;
+            
+            const sponsorCounts = csvLoader.getTopN('lead_sponsor', 10);
+            const sortedSponsors = Object.entries(sponsorCounts);
+
+            const trace = {
+                x: sortedSponsors.map(s => s[1]),
+                y: sortedSponsors.map(s => s[0] && s[0].length > 25 ? s[0].substring(0, 22) + '...' : s[0]),
+                type: 'bar',
+                orientation: 'h',
+                marker: {
+                    color: sortedSponsors.map(s => s[1]),
+                    colorscale: 'Blues'
+                },
+                text: sortedSponsors.map(s => s[1]),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                margin: { l: 180, r: 50 },
+                xaxis: { title: 'Number of Trials' },
+                height: 400
+            };
+
+            Plotly.newPlot('sponsors-chart', [trace], layout, {responsive: true});
+        }
+
+        function createEnrollmentChart() {
+            if (!csvLoader.data) return;
+            
+            const sponsorEnrollment = {};
+            
+            csvLoader.data.forEach(trial => {
+                const sponsor = trial.lead_sponsor;
+                const enrollment = trial.enrollment || 0;
+                if (sponsor) {
+                    sponsorEnrollment[sponsor] = (sponsorEnrollment[sponsor] || 0) + enrollment;
+                }
+            });
+
+            const sortedData = Object.entries(sponsorEnrollment)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10);
+
+            const trace = {
+                x: sortedData.map(s => s[0] && s[0].length > 20 ? s[0].substring(0, 17) + '...' : s[0]),
+                y: sortedData.map(s => s[1]),
+                type: 'bar',
+                marker: {
+                    color: sortedData.map(s => s[1]),
+                    colorscale: 'Viridis'
+                },
+                text: sortedData.map(s => s[1].toLocaleString()),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                xaxis: { title: 'Sponsor', tickangle: -45 },
+                yaxis: { title: 'Total Target Enrollment' },
+                height: 400,
+                margin: {b: 120}
+            };
+
+            Plotly.newPlot('enrollment-chart', [trace], layout, {responsive: true});
+        }
+
+        function createDiseaseDistributionChart() {
+            if (!csvLoader.data) return;
+            
+            const diseaseCounts = csvLoader.getTopN('conditions', 8);
+
+            const trace = {
+                labels: Object.keys(diseaseCounts),
+                values: Object.values(diseaseCounts),
+                type: 'pie',
+                hole: 0.3,
+                textinfo: 'label+percent',
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb', '#c471f5', '#fa71cd', '#48c6ef', '#6f86d6', '#96e6a1']
+                }
+            };
+
+            const layout = {
+                height: 400,
+                showlegend: true,
+                legend: { orientation: 'v', x: 1, y: 0.5 }
+            };
+
+            Plotly.newPlot('disease-distribution-chart', [trace], layout, {responsive: true});
+        }
+
+        function createIndicationChart() {
+            if (!csvLoader.data) return;
+            
+            const diseaseCounts = csvLoader.getTopN('conditions', 10);
+            const sortedData = Object.entries(diseaseCounts);
+
+            const trace = {
+                x: sortedData.map(d => d[0] && d[0].length > 25 ? d[0].substring(0, 22) + '...' : d[0]),
+                y: sortedData.map(d => d[1]),
+                type: 'bar',
+                marker: {
+                    color: sortedData.map(d => d[1]),
+                    colorscale: 'Portland'
+                },
+                text: sortedData.map(d => d[1]),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                xaxis: { title: 'Disease Indication', tickangle: -45 },
+                yaxis: { title: 'Number of Trials' },
+                height: 400,
+                margin: { b: 120 }
+            };
+
+            Plotly.newPlot('indication-chart', [trace], layout, {responsive: true});
+        }
+
+        function populateDataTable() {
+            const tbody = document.getElementById('data-table-body');
+            tbody.innerHTML = '';
+            
+            if (!csvLoader.data || csvLoader.data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4">No data available</td></tr>';
+                return;
+            }
+            
+            csvLoader.data.forEach(trial => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${trial.nct_id || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm text-gray-900" title="${trial.brief_title || trial.official_title || ''}">${truncateText(trial.brief_title || trial.official_title || 'No title', 60)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${csvLoader.normalizePhase(trial.phase)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusClass(csvLoader.normalizeStatus(trial.overall_status))}">
+                            ${csvLoader.normalizeStatus(trial.overall_status)}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm" title="${trial.interventions || ''}">${truncateText(trial.interventions || 'N/A', 40)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${trial.study_type || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm">${trial.lead_sponsor || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm" title="${trial.conditions || ''}">${truncateText(trial.conditions || 'N/A', 40)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${trial.enrollment ? trial.enrollment.toLocaleString() : 'N/A'}</td>
+                `;
+            });
+        }
+        
+        function truncateText(text, maxLength) {
+            if (!text || text.length <= maxLength) return text;
+            return text.substring(0, maxLength) + '...';
+        }
+
+        function getStatusClass(status) {
+            switch(status) {
+                case 'Recruiting': return 'bg-green-100 text-green-800';
+                case 'Active, Not Recruiting': return 'bg-blue-100 text-blue-800';
+                case 'Completed': return 'bg-gray-100 text-gray-800';
+                case 'Terminated': return 'bg-red-100 text-red-800';
+                case 'Not Yet Recruiting': return 'bg-yellow-100 text-yellow-800';
+                case 'Withdrawn': return 'bg-red-100 text-red-800';
+                case 'Suspended': return 'bg-orange-100 text-orange-800';
+                default: return 'bg-gray-100 text-gray-800';
+            }
+        }
+
+        function getDrugTypeClass(drugType) {
+            switch(drugType) {
+                case 'ADC': return 'bg-purple-100 text-purple-800';
+                case 'CAR-T': return 'bg-red-100 text-red-800';
+                case 'Monoclonal Antibody': return 'bg-blue-100 text-blue-800';
+                case 'Bispecific Antibody': return 'bg-indigo-100 text-indigo-800';
+                case 'Diagnostic': return 'bg-gray-100 text-gray-800';
+                case 'Small Molecule': return 'bg-green-100 text-green-800';
+                default: return 'bg-yellow-100 text-yellow-800';
+            }
+        }
+        
+        // Create numerical phase normalization for filters
+        function normalizePhaseNumerical(phase) {
+            if (!phase || phase === '') return 'Not Applicable';
+            
+            const phaseMap = {
+                'PHASE1': 'Phase 1',
+                'PHASE2': 'Phase 2', 
+                'PHASE3': 'Phase 3',
+                'PHASE4': 'Phase 4',
+                'EARLY_PHASE1': 'Phase 1',
+                'N/A': 'Not Applicable'
+            };
+            
+            return phaseMap[phase] || phase;
+        }
+        
+        function populateFilterOptions() {
+            // Get numerical phases for both Overview and Data Explorer filters
+            const rawPhases = csvLoader.getUniqueValues('phase');
+            const numericalPhases = [...new Set(rawPhases.map(phase => normalizePhaseNumerical(phase)))];
+            populateSelectOptions('phase-filter', numericalPhases);
+            populateSelectOptions('overview-phase-filter', numericalPhases);
+            
+            // Populate status filter for both sections
+            const statuses = csvLoader.getUniqueValues('overall_status').map(s => csvLoader.normalizeStatus(s));
+            const uniqueStatuses = [...new Set(statuses)];
+            populateSelectOptions('status-filter', uniqueStatuses);
+            populateSelectOptions('overview-status-filter', uniqueStatuses);
+            
+            // Populate drug type filter for both sections
+            const drugTypes = csvLoader.data ? csvLoader.data.map(d => csvLoader.categorizeDrugType(d.interventions)) : [];
+            const uniqueDrugTypes = [...new Set(drugTypes)];
+            populateSelectOptions('drug-type-filter', uniqueDrugTypes);
+            populateSelectOptions('overview-drug-type-filter', uniqueDrugTypes);
+        }
+        
+        function populateSelectOptions(selectId, options) {
+            const select = document.getElementById(selectId);
+            // Keep the first option (All...)
+            const firstOption = select.children[0];
+            select.innerHTML = '';
+            select.appendChild(firstOption);
+            
+            options.forEach(option => {
+                if (option && option.trim() !== '') {
+                    const optionElement = document.createElement('option');
+                    optionElement.value = option;
+                    optionElement.textContent = option;
+                    select.appendChild(optionElement);
+                }
+            });
+        }
+
+        // Tab switching functionality
+        function switchTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.add('hidden');
+            });
+            
+            // Remove active class from all buttons
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active', 'text-white');
+                btn.classList.add('text-gray-700', 'hover:bg-gray-100');
+            });
+            
+            // Show selected tab
+            document.getElementById(tabName + '-tab').classList.remove('hidden');
+            
+            // Add active class to clicked button
+            event.target.classList.add('active', 'text-white');
+            event.target.classList.remove('text-gray-700', 'hover:bg-gray-100');
+        }
+
+        // Search and filter functionality
+        function filterTable() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const phaseFilter = document.getElementById('phase-filter').value;
+            const statusFilter = document.getElementById('status-filter').value;
+            const drugTypeFilter = document.getElementById('drug-type-filter').value;
+            
+            const tbody = document.getElementById('data-table-body');
+            tbody.innerHTML = '';
+            
+            if (!csvLoader.data) {
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4">No data available</td></tr>';
+                return;
+            }
+            
+            const filteredData = csvLoader.data.filter(trial => {
+                const matchesSearch = !searchTerm || 
+                    (trial.brief_title && trial.brief_title.toLowerCase().includes(searchTerm)) ||
+                    (trial.official_title && trial.official_title.toLowerCase().includes(searchTerm)) ||
+                    (trial.interventions && trial.interventions.toLowerCase().includes(searchTerm)) ||
+                    (trial.lead_sponsor && trial.lead_sponsor.toLowerCase().includes(searchTerm)) ||
+                    (trial.conditions && trial.conditions.toLowerCase().includes(searchTerm));
+                
+                const matchesPhase = !phaseFilter || 
+                    normalizePhaseNumerical(trial.phase) === phaseFilter;
+                const matchesStatus = !statusFilter || 
+                    (csvLoader && csvLoader.normalizeStatus ? csvLoader.normalizeStatus(trial.overall_status) : trial.overall_status) === statusFilter;
+                const matchesDrugType = !drugTypeFilter || 
+                    (csvLoader && csvLoader.categorizeDrugType ? csvLoader.categorizeDrugType(trial.interventions) : 'Other') === drugTypeFilter;
+                
+                return matchesSearch && matchesPhase && matchesStatus && matchesDrugType;
+            });
+            
+            filteredData.forEach(trial => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${trial.nct_id || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm text-gray-900" title="${trial.brief_title || trial.official_title || ''}">${truncateText(trial.brief_title || trial.official_title || 'No title', 60)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${csvLoader.normalizePhase(trial.phase)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusClass(csvLoader.normalizeStatus(trial.overall_status))}">
+                            ${csvLoader.normalizeStatus(trial.overall_status)}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm" title="${trial.interventions || ''}">${truncateText(trial.interventions || 'N/A', 40)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${trial.study_type || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm">${trial.lead_sponsor || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm" title="${trial.conditions || ''}">${truncateText(trial.conditions || 'N/A', 40)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${trial.enrollment ? trial.enrollment.toLocaleString() : 'N/A'}</td>
+                `;
+            });
+            
+            // Update metrics with filtered data
+            const stats = csvLoader.calculateStats(filteredData);
+            const averageEnrollment = stats.trialsWithEnrollment > 0 ? 
+                Math.round(stats.totalEnrollment / stats.trialsWithEnrollment) : 0;
+            document.getElementById('totalTrials').textContent = stats.totalTrials;
+            document.getElementById('activeTrials').textContent = stats.activeTrials;
+            document.getElementById('averageEnrollment').textContent = averageEnrollment > 0 ? averageEnrollment.toLocaleString() : 'N/A';
+            document.getElementById('uniqueCompanies').textContent = stats.uniqueSponsors;
+        }
+
+        // Global variables for results data management
+        let allTrialsWithResults = [];
+        let currentResultsFilter = '';
+        
+        // Get filtered data based on current filter settings (check both Overview and Data Explorer filters)
+        function getFilteredData(data) {
+            // Check both Overview and Data Explorer filter inputs (they should be synced, but be safe)
+            const searchTerm = (document.getElementById('search-input')?.value || 
+                              document.getElementById('overview-search-input')?.value || '').toLowerCase();
+            const phaseFilter = document.getElementById('phase-filter')?.value || 
+                              document.getElementById('overview-phase-filter')?.value || '';
+            const statusFilter = document.getElementById('status-filter')?.value || 
+                               document.getElementById('overview-status-filter')?.value || '';
+            const drugTypeFilter = document.getElementById('drug-type-filter')?.value || 
+                                 document.getElementById('overview-drug-type-filter')?.value || '';
+            
+            if (!searchTerm && !phaseFilter && !statusFilter && !drugTypeFilter) {
+                return data; // No filters applied
+            }
+            
+            return data.filter(trial => {
+                const matchesSearch = !searchTerm || 
+                    (trial.brief_title && trial.brief_title.toLowerCase().includes(searchTerm)) ||
+                    (trial.official_title && trial.official_title.toLowerCase().includes(searchTerm)) ||
+                    (trial.interventions && trial.interventions.toLowerCase().includes(searchTerm)) ||
+                    (trial.lead_sponsor && trial.lead_sponsor.toLowerCase().includes(searchTerm)) ||
+                    (trial.conditions && trial.conditions.toLowerCase().includes(searchTerm));
+                
+                const matchesPhase = !phaseFilter || 
+                    normalizePhaseNumerical(trial.phase) === phaseFilter;
+                const matchesStatus = !statusFilter || 
+                    (csvLoader && csvLoader.normalizeStatus ? csvLoader.normalizeStatus(trial.overall_status) : trial.overall_status) === statusFilter;
+                const matchesDrugType = !drugTypeFilter || 
+                    (csvLoader && csvLoader.categorizeDrugType ? csvLoader.categorizeDrugType(trial.interventions) : 'Other') === drugTypeFilter;
+                
+                return matchesSearch && matchesPhase && matchesStatus && matchesDrugType;
+            });
+        }
+
+        // Results & Outcome Tab Functions
+        function populateResultsTable(searchTerm = '', showAll = false) {
+            const tbody = document.getElementById('results-table-body');
+            tbody.innerHTML = '';
+            
+            // Use embedded data if available, otherwise use csvLoader
+            const dataToUse = window.embeddedCSVData || (csvLoader && csvLoader.data) || [];
+            
+            if (!dataToUse || dataToUse.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">No data available</td></tr>';
+                return;
+            }
+            
+            // Cache all trials with results data on first call
+            if (allTrialsWithResults.length === 0) {
+                allTrialsWithResults = dataToUse.filter(trial => {
+                    return (trial.detailed_outcomes_summary && trial.detailed_outcomes_summary.trim()) ||
+                           (trial.treatment_arms_summary && trial.treatment_arms_summary.trim()) ||
+                           (trial.milestones_summary && trial.milestones_summary.trim()) ||
+                           (trial.patient_characteristics_summary && trial.patient_characteristics_summary.trim()) ||
+                           (trial.statistical_analyses_summary && trial.statistical_analyses_summary.trim());
+                });
+            }
+            
+            // Update total count
+            document.getElementById('results-total-count').textContent = allTrialsWithResults.length;
+            
+            if (allTrialsWithResults.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">No trials with results data found</td></tr>';
+                return;
+            }
+            
+            // Filter by search term if provided
+            let filteredTrials = allTrialsWithResults;
+            if (searchTerm && searchTerm.trim()) {
+                const searchLower = searchTerm.toLowerCase();
+                filteredTrials = allTrialsWithResults.filter(trial => {
+                    return (trial.nct_id && trial.nct_id.toLowerCase().includes(searchLower)) ||
+                           (trial.brief_title && trial.brief_title.toLowerCase().includes(searchLower)) ||
+                           (trial.official_title && trial.official_title.toLowerCase().includes(searchLower)) ||
+                           (trial.lead_sponsor && trial.lead_sponsor.toLowerCase().includes(searchLower));
+                });
+            }
+            
+            // Limit display for performance unless showAll is true or we have search results
+            const trialsToShow = (showAll || searchTerm) ? filteredTrials : filteredTrials.slice(0, 100);
+            
+            // Update display count
+            if (searchTerm) {
+                document.getElementById('results-showing-count').textContent = `Found ${filteredTrials.length} matching trials`;
+            } else if (showAll) {
+                document.getElementById('results-showing-count').textContent = `Showing all ${filteredTrials.length}`;
+            } else {
+                document.getElementById('results-showing-count').textContent = `Showing first ${Math.min(100, filteredTrials.length)} of`;
+            }
+            
+            trialsToShow.forEach((trial, index) => {
+                const availableData = [];
+                if (trial.detailed_outcomes_summary && trial.detailed_outcomes_summary.trim()) availableData.push('Outcomes');
+                if (trial.treatment_arms_summary && trial.treatment_arms_summary.trim()) availableData.push('Treatment Arms');
+                if (trial.milestones_summary && trial.milestones_summary.trim()) availableData.push('Milestones');
+                if (trial.patient_characteristics_summary && trial.patient_characteristics_summary.trim()) availableData.push('Patient Characteristics');
+                if (trial.statistical_analyses_summary && trial.statistical_analyses_summary.trim()) availableData.push('Statistical Analyses');
+                
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">${trial.nct_id || 'N/A'}</td>
+                    <td class="px-6 py-4 text-sm text-gray-900" title="${trial.brief_title || trial.official_title || ''}">${truncateText(trial.brief_title || trial.official_title || 'No title', 60)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">${(csvLoader && csvLoader.normalizePhase) ? csvLoader.normalizePhase(trial.phase) : (trial.phase || 'N/A')}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusClass((csvLoader && csvLoader.normalizeStatus) ? csvLoader.normalizeStatus(trial.overall_status) : (trial.overall_status || 'N/A'))}">
+                            ${(csvLoader && csvLoader.normalizeStatus) ? csvLoader.normalizeStatus(trial.overall_status) : (trial.overall_status || 'N/A')}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm">
+                        <div class="flex flex-wrap gap-1">
+                            ${availableData.map(data => `<span class="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded">${data}</span>`).join(' ')}
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        <button onclick="toggleTrialDetails('${trial.nct_id}', this)" class="text-blue-600 hover:text-blue-800 font-medium">
+                            <span id="btn-text-${trial.nct_id}">View Details</span>
+                        </button>
+                    </td>
+                `;
+            });
+        }
+
+        // Global variable to track currently open trial details
+        let currentOpenTrial = null;
+
+        function toggleTrialDetails(nctId, buttonElement) {
+            // Remove any existing details row
+            const existingDetailsRow = document.getElementById(`details-row-${nctId}`);
+            if (existingDetailsRow) {
+                existingDetailsRow.remove();
+                document.getElementById(`btn-text-${nctId}`).textContent = 'View Details';
+                if (currentOpenTrial === nctId) {
+                    currentOpenTrial = null;
+                    return;
+                }
+            }
+            
+            // Close any other open details
+            if (currentOpenTrial && currentOpenTrial !== nctId) {
+                const oldDetailsRow = document.getElementById(`details-row-${currentOpenTrial}`);
+                if (oldDetailsRow) {
+                    oldDetailsRow.remove();
+                }
+                const oldButtonText = document.getElementById(`btn-text-${currentOpenTrial}`);
+                if (oldButtonText) {
+                    oldButtonText.textContent = 'View Details';
+                }
+            }
+            
+            // Set new current trial
+            currentOpenTrial = nctId;
+            
+            // Find the trial data by NCT ID in our cached results
+            const trial = allTrialsWithResults.find(t => t.nct_id === nctId);
+            if (!trial) return;
+            
+            // Find the current row and insert details row after it
+            const currentRow = buttonElement.closest('tr');
+            const detailsRow = document.createElement('tr');
+            detailsRow.id = `details-row-${nctId}`;
+            detailsRow.innerHTML = `
+                <td colspan="6" class="px-0 py-0">
+                    <div class="bg-gray-50 border-l-4 border-blue-500 p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold text-gray-900">Trial Details: ${trial.nct_id}</h3>
+                            <button onclick="toggleTrialDetails('${nctId}', document.querySelector('#btn-text-${nctId}').parentElement)" class="text-gray-400 hover:text-gray-600">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <div class="space-y-6">
+                            ${renderStatisticalAnalyses(trial)}
+                            ${renderDetailedOutcomes(trial)}
+                            ${renderTreatmentArms(trial)}
+                            ${renderMilestones(trial)}
+                            ${renderPatientCharacteristics(trial)}
+                        </div>
+                    </div>
+                </td>
+            `;
+            
+            // Insert the details row right after the current row
+            currentRow.parentNode.insertBefore(detailsRow, currentRow.nextSibling);
+            
+            // Update button text
+            document.getElementById(`btn-text-${nctId}`).textContent = 'Hide Details';
+            
+            // Scroll to the details row smoothly
+            detailsRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function renderDetailedOutcomes(trial) {
+            // Check if we have either detailed outcomes or the separate primary/secondary columns
+            const hasDetailedOutcomes = trial.detailed_outcomes_summary && trial.detailed_outcomes_summary.trim();
+            const hasPrimaryOutcomes = trial.primary_outcomes && trial.primary_outcomes.trim();
+            const hasSecondaryOutcomes = trial.secondary_outcomes && trial.secondary_outcomes.trim();
+            
+            if (!hasDetailedOutcomes && !hasPrimaryOutcomes && !hasSecondaryOutcomes) {
+                return '';
+            }
+            
+            // Use separate primary/secondary columns if available, otherwise fall back to detailed outcomes
+            let primaryOutcomes = [];
+            let secondaryOutcomes = [];
+            
+            if (hasPrimaryOutcomes || hasSecondaryOutcomes) {
+                // Use the dedicated columns for proper primary/secondary classification
+                if (hasPrimaryOutcomes) {
+                    primaryOutcomes = trial.primary_outcomes.split(';').map(s => s.trim()).filter(s => s);
+                }
+                if (hasSecondaryOutcomes) {
+                    secondaryOutcomes = trial.secondary_outcomes.split(';').map(s => s.trim()).filter(s => s);
+                }
+            } else if (hasDetailedOutcomes) {
+                // Fallback: parse the detailed outcomes (but this is less reliable)
+                const outcomes = trial.detailed_outcomes_summary.split(';').map(s => s.trim()).filter(s => s);
+                // Only look for actual endpoint classifications, not "Primary Analysis" or "Secondary Analysis"
+                primaryOutcomes = outcomes.filter(o => {
+                    const lower = o.toLowerCase();
+                    return lower.startsWith('primary:') || lower.includes('primary endpoint') || lower.includes('primary outcome');
+                });
+                secondaryOutcomes = outcomes.filter(o => {
+                    const lower = o.toLowerCase();
+                    return lower.startsWith('secondary:') || lower.includes('secondary endpoint') || lower.includes('secondary outcome');
+                });
+                // If no clear primary/secondary classification found, treat all as secondary
+                if (primaryOutcomes.length === 0 && secondaryOutcomes.length === 0) {
+                    secondaryOutcomes = outcomes;
+                }
+            }
+            
+            return `
+                <div class="border rounded-lg p-4 bg-white">
+                    <h4 class="font-semibold text-gray-900 mb-3">📋 Detailed Outcomes</h4>
+                    ${primaryOutcomes.length > 0 ? `
+                        <div class="mb-3">
+                            <h5 class="font-medium text-green-700 mb-2">Primary Endpoints:</h5>
+                            <ul class="list-disc list-inside text-sm space-y-1">
+                                ${primaryOutcomes.map(outcome => `<li class="text-gray-700">${outcome}</li>`).join('')}
+                            </ul>
+                        </div>
+                    ` : ''}
+                    ${secondaryOutcomes.length > 0 ? `
+                        <div class="mb-3">
+                            <h5 class="font-medium text-blue-700 mb-2">Secondary Endpoints:</h5>
+                            <ul class="list-disc list-inside text-sm space-y-1">
+                                ${secondaryOutcomes.map(outcome => `<li class="text-gray-700">${outcome}</li>`).join('')}
+                            </ul>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function renderTreatmentArms(trial) {
+            if (!trial.treatment_arms_summary || !trial.treatment_arms_summary.trim()) {
+                return '';
+            }
+            
+            const arms = trial.treatment_arms_summary.split(';')
+                .map(s => s.trim())
+                .filter(s => s)
+                .filter(s => !s.includes('Total: Total of all reporting groups'));
+            
+            return `
+                <div class="border rounded-lg p-4 bg-white">
+                    <h4 class="font-semibold text-gray-900 mb-3">💊 Treatment Arms</h4>
+                    <div class="space-y-2">
+                        ${arms.map((arm, index) => `
+                            <div class="p-3 bg-gray-50 rounded border-l-4 border-blue-500">
+                                <h6 class="font-medium text-gray-800">Arm ${index + 1}:</h6>
+                                <p class="text-sm text-gray-700 mt-1">${arm}</p>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMilestones(trial) {
+            if (!trial.milestones_summary || !trial.milestones_summary.trim()) {
+                return '';
+            }
+            
+            const milestones = trial.milestones_summary.split(';').map(s => s.trim()).filter(s => s);
+            
+            // Parse milestones to extract status and participant counts
+            const parsedMilestones = {};
+            
+            milestones.forEach(milestone => {
+                const match = milestone.match(/([A-Z\s]+):\s*(\d+)\s*participants?\s*(?:\[([^\]]+)\])?/i);
+                if (match) {
+                    const [, status, count, phase] = match;
+                    const statusKey = status.trim();
+                    const phaseKey = phase ? phase.trim() : 'Overall';
+                    
+                    if (!parsedMilestones[statusKey]) {
+                        parsedMilestones[statusKey] = {};
+                    }
+                    parsedMilestones[statusKey][phaseKey] = (parsedMilestones[statusKey][phaseKey] || 0) + parseInt(count);
+                }
+            });
+            
+            return `
+                <div class="border rounded-lg p-4 bg-white">
+                    <h4 class="font-semibold text-gray-900 mb-3">🎯 Study Milestones</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${Object.keys(parsedMilestones).map(status => `
+                            <div class="p-3 border rounded">
+                                <h6 class="font-medium text-gray-800 mb-2">${status}</h6>
+                                ${Object.keys(parsedMilestones[status]).map(phase => `
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-600">${phase}:</span>
+                                        <span class="font-medium">${parsedMilestones[status][phase]} participants</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        `).join('')}
+                    </div>
+                    
+                    <div class="mt-4">
+                        <button onclick="toggleMilestoneRawData('${trial.nct_id}')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                            📋 View Raw Milestone Data
+                        </button>
+                        <div id="milestone-raw-data-${trial.nct_id}" class="hidden mt-2">
+                            <div class="text-sm text-gray-600 space-y-1 p-3 bg-gray-50 rounded">
+                                ${milestones.map(milestone => `<div>• ${milestone}</div>`).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPatientCharacteristics(trial) {
+            if (!trial.patient_characteristics_summary || !trial.patient_characteristics_summary.trim()) {
+                return '';
+            }
+            
+            const characteristics = trial.patient_characteristics_summary.split(';').map(s => s.trim()).filter(s => s);
+            
+            // Separate age/weight data from categorical data
+            const ageWeightData = characteristics.filter(c => 
+                c.toLowerCase().includes('age') || 
+                c.toLowerCase().includes('weight') || 
+                c.toLowerCase().includes('kg')
+            );
+            
+            const categoricalData = characteristics.filter(c => 
+                !c.toLowerCase().includes('age') && 
+                !c.toLowerCase().includes('weight') && 
+                !c.toLowerCase().includes('kg')
+            );
+            
+            // Aggregate demographic data
+            const aggregatedData = aggregateDemographicData(categoricalData);
+            
+            return `
+                <div class="border rounded-lg p-4 bg-white">
+                    <h4 class="font-semibold text-gray-900 mb-3">👥 Patient Characteristics</h4>
+                    
+                    ${ageWeightData.length > 0 ? `
+                        <div class="mb-4">
+                            <h6 class="font-medium text-gray-700 mb-2">Age & Weight Data:</h6>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                ${ageWeightData.map(data => `
+                                    <div class="p-2 bg-blue-50 rounded text-sm">
+                                        ${data}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                    
+                    ${Object.keys(aggregatedData).length > 0 ? `
+                        <div>
+                            <h6 class="font-medium text-gray-700 mb-2">Demographics & Clinical Characteristics:</h6>
+                            <div class="space-y-3">
+                                ${Object.keys(aggregatedData).map(category => `
+                                    <div class="p-3 bg-gray-50 rounded">
+                                        <h7 class="font-medium text-gray-800 text-sm">${category}:</h7>
+                                        <div class="mt-2 grid grid-cols-2 gap-2">
+                                            ${Object.keys(aggregatedData[category]).map(subcat => `
+                                                <div class="text-xs flex justify-between">
+                                                    <span class="text-gray-600">${subcat}:</span>
+                                                    <span class="font-medium">${aggregatedData[category][subcat]}</span>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                    
+                    ${categoricalData.length > 0 ? `
+                        <div class="mt-4">
+                            <button onclick="togglePatientRawData('${trial.nct_id}')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                                📋 View Raw Patient Data
+                            </button>
+                            <div id="patient-raw-data-${trial.nct_id}" class="hidden mt-2">
+                                <div class="text-sm text-gray-600 space-y-1 p-3 bg-gray-50 rounded">
+                                    ${categoricalData.map(data => `<div>• ${data}</div>`).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function aggregateDemographicData(characteristics) {
+            const aggregated = {};
+            
+            characteristics.forEach(characteristic => {
+                // Extract participant counts using regex
+                const participantMatches = characteristic.match(/(\d+)\s+participants?\s*\(([^)]+)\)/gi);
+                
+                if (participantMatches) {
+                    participantMatches.forEach(match => {
+                        const [, count, category] = match.match(/(\d+)\s+participants?\s*\(([^)]+)\)/i) || [];
+                        if (count && category) {
+                            const cleanCategory = category.trim();
+                            
+                            // Determine the main category
+                            let mainCategory = 'Other';
+                            if (cleanCategory.toLowerCase().includes('white') || 
+                                cleanCategory.toLowerCase().includes('black') || 
+                                cleanCategory.toLowerCase().includes('asian') || 
+                                cleanCategory.toLowerCase().includes('native') ||
+                                cleanCategory.toLowerCase().includes('race')) {
+                                mainCategory = 'Race';
+                            } else if (cleanCategory.toLowerCase().includes('hispanic') || 
+                                      cleanCategory.toLowerCase().includes('latino') ||
+                                      cleanCategory.toLowerCase().includes('ethnicity')) {
+                                mainCategory = 'Ethnicity';
+                            } else if (cleanCategory.toLowerCase().includes('male') || 
+                                      cleanCategory.toLowerCase().includes('female') ||
+                                      cleanCategory.toLowerCase().includes('sex')) {
+                                mainCategory = 'Sex';
+                            } else if (cleanCategory.toLowerCase().includes('region') ||
+                                      cleanCategory.toLowerCase().includes('asia') ||
+                                      cleanCategory.toLowerCase().includes('america') ||
+                                      cleanCategory.toLowerCase().includes('europe')) {
+                                mainCategory = 'Region';
+                            }
+                            
+                            if (!aggregated[mainCategory]) {
+                                aggregated[mainCategory] = {};
+                            }
+                            
+                            // Clean up category name for display
+                            let displayCategory = cleanCategory;
+                            if (cleanCategory.toLowerCase().includes('male') && !cleanCategory.toLowerCase().includes('female')) {
+                                displayCategory = 'Male';
+                            } else if (cleanCategory.toLowerCase().includes('female')) {
+                                displayCategory = 'Female';
+                            } else if (cleanCategory.toLowerCase().includes('white')) {
+                                displayCategory = 'White';
+                            } else if (cleanCategory.toLowerCase().includes('black')) {
+                                displayCategory = 'Black or African American';
+                            } else if (cleanCategory.toLowerCase().includes('asian')) {
+                                displayCategory = 'Asian';
+                            } else if (cleanCategory.toLowerCase().includes('hispanic') && cleanCategory.toLowerCase().includes('not')) {
+                                displayCategory = 'Not Hispanic or Latino';
+                            } else if (cleanCategory.toLowerCase().includes('hispanic')) {
+                                displayCategory = 'Hispanic or Latino';
+                            }
+                            
+                            // Aggregate counts
+                            aggregated[mainCategory][displayCategory] = (aggregated[mainCategory][displayCategory] || 0) + parseInt(count);
+                        }
+                    });
+                }
+            });
+            
+            return aggregated;
+        }
+
+        function renderStatisticalAnalyses(trial) {
+            if (!trial.statistical_analyses_summary || !trial.statistical_analyses_summary.trim()) {
+                return '';
+            }
+            
+            const analyses = trial.statistical_analyses_summary.split(';').map(s => s.trim()).filter(s => s);
+            
+            return `
+                <div class="border-2 border-orange-200 rounded-lg p-4 bg-orange-50">
+                    <h4 class="font-semibold text-gray-900 mb-3">🏆 Trial Results & Statistical Outcomes</h4>
+                    <p class="text-sm text-gray-600 mb-4">Key statistical findings and outcomes from this clinical trial</p>
+                    <div class="space-y-3">
+                        ${analyses.map((analysis, index) => {
+                            // Extract p-values, confidence intervals, methods, hazard ratios
+                            const pValueMatch = analysis.match(/p-value:\s*([0-9.<>=\s]+)/i);
+                            const ciMatch = analysis.match(/CI:\s*([0-9.-]+)-([0-9.-]+)/i);
+                            const methodMatch = analysis.match(/Method:\s*([^\]]+)/i);
+                            const hrMatch = analysis.match(/Hazard Ratio.*?:\s*([0-9.]+)/i);
+                            
+                            return `
+                                <div class="p-4 bg-white rounded border border-orange-200">
+                                    <div class="font-semibold text-orange-800 mb-2">Result ${index + 1}:</div>
+                                    <div class="text-sm text-gray-800 mb-3 font-medium">${analysis}</div>
+                                    
+                                    <div class="flex flex-wrap gap-2 text-xs">
+                                        ${pValueMatch ? `
+                                            <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full font-medium">
+                                                P-value: ${pValueMatch[1]}
+                                            </span>
+                                        ` : ''}
+                                        ${hrMatch ? `
+                                            <span class="px-3 py-1 bg-red-100 text-red-800 rounded-full font-medium">
+                                                HR: ${hrMatch[1]}
+                                            </span>
+                                        ` : ''}
+                                        ${ciMatch ? `
+                                            <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full font-medium">
+                                                95% CI: ${ciMatch[1]} - ${ciMatch[2]}
+                                            </span>
+                                        ` : ''}
+                                        ${methodMatch ? `
+                                            <span class="px-3 py-1 bg-purple-100 text-purple-800 rounded-full font-medium">
+                                                Method: ${methodMatch[1].trim()}
+                                            </span>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Toggle functions for dropdown sections
+        function toggleMilestoneRawData(nctId) {
+            const element = document.getElementById(`milestone-raw-data-${nctId}`);
+            if (element) {
+                element.classList.toggle('hidden');
+            }
+        }
+
+        function togglePatientRawData(nctId) {
+            const element = document.getElementById(`patient-raw-data-${nctId}`);
+            if (element) {
+                element.classList.toggle('hidden');
+            }
+        }
+
+        // Search functions for Results & Outcome tab
+        function searchResultsTrials() {
+            const searchTerm = document.getElementById('results-search-input').value;
+            currentResultsFilter = searchTerm;
+            populateResultsTable(searchTerm, false);
+        }
+
+        function resetResultsSearch() {
+            document.getElementById('results-search-input').value = '';
+            currentResultsFilter = '';
+            populateResultsTable('', false);
+        }
+
+        // Add Enter key support for search
+        // Add horizontal scroll support for both Mac and Windows users
+        function addHorizontalScrollSupport() {
+            const scrollContainers = document.querySelectorAll('.scroll-container');
+            scrollContainers.forEach(container => {
+                container.addEventListener('wheel', function(e) {
+                    // Only intercept if user is holding Shift (Windows pattern)
+                    // Let natural horizontal scroll events (Mac touchpad) pass through
+                    if (e.shiftKey && e.deltaY !== 0) {
+                        e.preventDefault();
+                        container.scrollLeft += e.deltaY;
+                    }
+                    // For natural horizontal scrolling (Mac touchpad), don't interfere
+                }, { passive: false });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const resultsSearchInput = document.getElementById('results-search-input');
+            if (resultsSearchInput) {
+                resultsSearchInput.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        searchResultsTrials();
+                    }
+                });
+            }
+        });
+
+        // Filter synchronization functions
+        function syncFilters(sourcePrefix, targetPrefix) {
+            // Get source values
+            const sourceSearchId = sourcePrefix ? `${sourcePrefix}-search-input` : 'search-input';
+            const sourcePhaseId = sourcePrefix ? `${sourcePrefix}-phase-filter` : 'phase-filter';
+            const sourceStatusId = sourcePrefix ? `${sourcePrefix}-status-filter` : 'status-filter';
+            const sourceDrugTypeId = sourcePrefix ? `${sourcePrefix}-drug-type-filter` : 'drug-type-filter';
+            
+            const searchValue = document.getElementById(sourceSearchId)?.value || '';
+            const phaseValue = document.getElementById(sourcePhaseId)?.value || '';
+            const statusValue = document.getElementById(sourceStatusId)?.value || '';
+            const drugTypeValue = document.getElementById(sourceDrugTypeId)?.value || '';
+            
+            // Set target values
+            const targetSearchId = targetPrefix ? `${targetPrefix}-search-input` : 'search-input';
+            const targetPhaseId = targetPrefix ? `${targetPrefix}-phase-filter` : 'phase-filter';
+            const targetStatusId = targetPrefix ? `${targetPrefix}-status-filter` : 'status-filter';
+            const targetDrugTypeId = targetPrefix ? `${targetPrefix}-drug-type-filter` : 'drug-type-filter';
+            
+            const targetSearch = document.getElementById(targetSearchId);
+            const targetPhase = document.getElementById(targetPhaseId);
+            const targetStatus = document.getElementById(targetStatusId);
+            const targetDrugType = document.getElementById(targetDrugTypeId);
+            
+            if (targetSearch) targetSearch.value = searchValue;
+            if (targetPhase) targetPhase.value = phaseValue;
+            if (targetStatus) targetStatus.value = statusValue;
+            if (targetDrugType) targetDrugType.value = drugTypeValue;
+            
+            console.log(`Synced from ${sourcePrefix || 'data-explorer'} to ${targetPrefix || 'data-explorer'}`);
+            console.log(`Phase: ${phaseValue}, Status: ${statusValue}`);
+        }
+        
+        function handleFilterChange(sourcePrefix) {
+            // Sync filters
+            if (sourcePrefix === 'overview') {
+                syncFilters('overview', '');
+            } else {
+                syncFilters('', 'overview');
+            }
+            
+            // Apply filter to both table and charts/metrics
+            filterTable();
+            
+            // Also update overview charts and metrics if needed
+            updateChartsWithFilter();
+        }
+        
+        function updateChartsWithFilter() {
+            // Only update metrics, NOT charts - charts should show full dataset distribution
+            updateMetrics();
+        }
+
+        // Initialize everything when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeApp();
+            
+            // Add horizontal scroll support for Windows users
+            addHorizontalScrollSupport();
+            
+            // Add small delay to ensure all elements are created
+            setTimeout(() => {
+                // Add search functionality for Data Explorer section
+                const searchInput = document.getElementById('search-input');
+                const phaseFilter = document.getElementById('phase-filter');
+                const statusFilter = document.getElementById('status-filter');
+                const drugTypeFilter = document.getElementById('drug-type-filter');
+                
+                if (searchInput) searchInput.addEventListener('input', () => handleFilterChange(''));
+                if (phaseFilter) phaseFilter.addEventListener('change', () => handleFilterChange(''));
+                if (statusFilter) statusFilter.addEventListener('change', () => handleFilterChange(''));
+                if (drugTypeFilter) drugTypeFilter.addEventListener('change', () => handleFilterChange(''));
+                
+                // Add search functionality for Overview section
+                const overviewSearchInput = document.getElementById('overview-search-input');
+                const overviewPhaseFilter = document.getElementById('overview-phase-filter');
+                const overviewStatusFilter = document.getElementById('overview-status-filter');
+                const overviewDrugTypeFilter = document.getElementById('overview-drug-type-filter');
+                
+                if (overviewSearchInput) overviewSearchInput.addEventListener('input', () => handleFilterChange('overview'));
+                if (overviewPhaseFilter) overviewPhaseFilter.addEventListener('change', () => handleFilterChange('overview'));
+                if (overviewStatusFilter) overviewStatusFilter.addEventListener('change', () => handleFilterChange('overview'));
+                if (overviewDrugTypeFilter) overviewDrugTypeFilter.addEventListener('change', () => handleFilterChange('overview'));
+                
+                console.log('Filter event listeners attached');
+                console.log('Overview elements found:', {
+                    search: !!overviewSearchInput,
+                    phase: !!overviewPhaseFilter, 
+                    status: !!overviewStatusFilter,
+                    drugType: !!overviewDrugTypeFilter
+                });
+                console.log('Data Explorer elements found:', {
+                    search: !!searchInput,
+                    phase: !!phaseFilter,
+                    status: !!statusFilter, 
+                    drugType: !!drugTypeFilter
+                });
+            }, 100);
+        });
+    </script>
+</body>
+</html>

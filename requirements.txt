@@ -1,0 +1,11 @@
+# Core requirements (minimum)
+pandas>=1.3.0
+
+# Database connectivity (for live AACT data)
+psycopg2-binary>=2.9.0
+
+# AI-powered search expansion (optional but recommended)  
+openai>=1.0.0
+
+# Additional utilities
+pathlib2>=2.3.0; python_version < '3.4'

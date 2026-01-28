@@ -1,0 +1,41 @@
+# Environment variables
+.env
+
+# API keys and secrets
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+env/
+ENV/
+ct_env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Generated output files (keep sample_output/ but ignore new outputs in root)
+/clinical_trials_*.csv
+/clinical_trials_*.html
+/nct_ids_*.json
+
+# Logs
+*.log
